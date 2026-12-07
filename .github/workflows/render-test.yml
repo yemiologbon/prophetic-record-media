@@ -14,8 +14,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-lato
       - name: Render vertical video
         run: |
-          printf '%s\n' 'The kindness of God' 'is present in your life,' 'even in the moments' 'you have yet to understand.' > message.txt
-          ffmpeg -hide_banner -y -f lavfi -i color=c=0xfaf9f6:s=1080x1920:r=30:d=12 -vf "drawtext=fontfile=/usr/share/fonts/truetype/lato/Lato-Light.ttf:textfile=message.txt:fontsize=54:fontcolor=0x171717:line_spacing=20:x=(w-tw)/2:y=(h-th)/2:alpha='min(1,t/1.2)'" -c:v libx264 -pix_fmt yuv420p -movflags +faststart -crf 20 prophetic-test.mp4
+          printf '%s\n' 'There is a place reserved for you.' 'You are going to find' 'where you belong.' > message.txt
+          ffmpeg -hide_banner -y -f lavfi -i color=c=0xfaf9f6:s=1080x1920:r=30:d=12 -vf "drawtext=fontfile=/usr/share/fonts/truetype/lato/Lato-Light.ttf:textfile=message.txt:fontsize=48:fontcolor=0x171717:line_spacing=20:x=(w-tw)/2:y=(h-th)/2+18*cos(t*0.25):alpha='min(1,t/1.2)'" -c:v libx264 -pix_fmt yuv420p -movflags +faststart -crf 20 prophetic-test.mp4
           ffprobe -v error -show_streams prophetic-test.mp4
       - name: Host test video
         env:
