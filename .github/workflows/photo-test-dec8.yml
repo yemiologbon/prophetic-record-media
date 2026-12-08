@@ -1,0 +1,43 @@
+name: Photo test Dec 8
+on:
+  push:
+    paths:
+      - '.github/workflows/photo-test-dec8.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - run: sudo apt-get update && sudo apt-get install -y fonts-lato python3-pil
+      - run: |
+          /usr/bin/python3 - <<'PY'
+          from PIL import Image, ImageDraw, ImageFont
+          text = "I love the freedom we have to talk to Jesus in our own words. A prayer whispered while washing the dishes is just as welcome as one spoken in a quiet room. Our relationship with Him is a precious part of everyday life."
+          im = Image.new('RGB',(1080,1920),'white')
+          d = ImageDraw.Draw(im)
+          f = ImageFont.truetype('/usr/share/fonts/truetype/lato/Lato-Light.ttf',52)
+          sig = ImageFont.truetype('/usr/share/fonts/truetype/lato/Lato-LightItalic.ttf',26)
+          lines = []
+          line = ''
+          for word in text.split():
+              candidate = (line+' '+word).strip()
+              if d.textlength(candidate,font=f)>790:
+                  lines.append(line)
+                  line=word
+              else:
+                  line=candidate
+          lines.append(line)
+          assert ' '.join(lines)==text
+          y=870-(len(lines)-1)*35
+          for line in lines:
+              d.text((540,y),line,font=f,fill='black',anchor='mm')
+              y+=70
+          d.text((540,1530),'Prophetic Record',font=sig,fill='black',anchor='mm')
+          im.save('prophetic-photo.jpg',quality=96)
+          PY
+      - run: gh release create photo-test-dec8 prophetic-photo.jpg --title "Photo test Dec 8" --notes "Exact Facebook text"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
