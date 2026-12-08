@@ -1,0 +1,40 @@
+name: Paragraph test
+on:
+  push:
+    paths: ['.github/workflows/paragraph-test.yml']
+permissions:
+  contents: write
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - run: sudo apt-get update && sudo apt-get install -y fonts-lato python3-pil
+      - run: |
+          /usr/bin/python3 - <<'PY'
+          from PIL import Image, ImageDraw, ImageFont
+          im=Image.new('RGB',(1080,1920),'white')
+          d=ImageDraw.Draw(im)
+          f=ImageFont.truetype('/usr/share/fonts/truetype/lato/Lato-Light.ttf',52)
+          sig=ImageFont.truetype('/usr/share/fonts/truetype/lato/Lato-LightItalic.ttf',26)
+          paragraphs=["In Acts 9:36-39, the widows showed Peter the clothes Dorcas had made for them. Her skill had become a source of comfort to others.","The abilities God has given you can bring genuine happiness to people in ways you might never have imagined."]
+          lines=[]
+          for p in paragraphs:
+              line=''
+              for word in p.split():
+                  c=(line+' '+word).strip()
+                  if d.textlength(c,font=f)>790:
+                      lines.append(line); line=word
+                  else: line=c
+              lines.extend([line,''])
+          lines.pop()
+          y=870-(len(lines)-1)*35
+          for line in lines:
+              if line: d.text((540,y),line,font=f,fill='black',anchor='mm')
+              y+=70
+          d.text((540,1530),'Prophetic Record',font=sig,fill='black',anchor='mm')
+          im.save('paragraph-test.jpg',quality=96)
+          PY
+      - run: gh release create paragraph-test-dec8 paragraph-test.jpg --title "Paragraph spacing test"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
