@@ -1,0 +1,62 @@
+name: December 9 recovery
+on:
+  push:
+    paths: ['.github/workflows/daily-dec9-recovery.yml']
+permissions:
+  contents: write
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - run: sudo apt-get update && sudo apt-get install -y fonts-lato python3-pil python3-numpy ffmpeg
+      - run: |
+          /usr/bin/python3 - <<'PY'
+          import json, numpy as np, wave, subprocess
+          from PIL import Image, ImageDraw, ImageFont
+          data=json.loads(r'''{"m":[["The Lord knows how to encourage a weary heart.","When Elijah was exhausted, God provided food and rest before sending him onward. (1 Kings 19:5-8)"],["Barnabas welcomed Saul when others were afraid of him. (Acts 9:26-27)","A kind word and a willingness to welcome someone can open a beautiful new chapter in their life."],["Thank God for the ordinary blessings of this day.","A meal, a safe journey and a moment of laughter are wonderful reasons to give thanks."],["Jesus noticed the widow who gave two small coins. (Mark 12:41-44)","The Lord sees the love behind what you give, even when others overlook it."],["Wisdom grows when we are willing to listen.","Ask the Lord for understanding before making decisions. He gives wisdom generously. (James 1:5)"],["Ruth found kindness in a field where she had gone to gather grain. (Ruth 2:8-12)","I pray that you encounter genuine kindness wherever your responsibilities take you today."],["There is comfort in knowing that Jesus understands our weaknesses. (Hebrews 4:15-16)","You can approach Him with confidence and find grace for the needs of today."]],"t":[["The Lord delights in mercy. (Micah 7:18)","His compassion gives us reason to approach Him with hope."],["A gentle answer can change the direction of a difficult conversation. (Proverbs 15:1)","Ask the Lord for words that bring peace."],[""],["God gave Bezalel skill for his work. (Exodus 31:1-5)","Your practical abilities are a beautiful gift to develop and use."],["A friendship strengthened by prayer is a precious blessing.","Thank the Lord for the people who encourage your faith."],["Jesus welcomed children and blessed them. (Mark 10:16)","Every child deserves to experience kindness and care."],["The Lord hears the prayers of His people. (Psalm 34:17)","Bring your concerns to Him with confidence tonight."]],"x":["The Lord's kindness is a beautiful reason to begin today with hope.","A little encouragement can make a difficult day easier for someone. Ask God for opportunities to be a blessing.","The wisdom of God is available for the decisions you face today. James 1:5","Thank God for the people who make room for you to grow.","Jesus welcomed people who needed compassion. We can learn so much from His kindness.","A heart that trusts the Lord can find comfort even in uncertainty. Psalm 56:3","Father, thank You for the blessings of today. Grant us peaceful rest and renewed strength."]}''')
+          f=ImageFont.truetype('/usr/share/fonts/truetype/lato/Lato-Light.ttf',52)
+          sig=ImageFont.truetype('/usr/share/fonts/truetype/lato/Lato-LightItalic.ttf',26)
+          def frame(ps,h,bg,path):
+              im=Image.new('RGB',(1080,h),bg);d=ImageDraw.Draw(im);lines=[]
+              fg='black' if bg=='white' else 'white'
+              for p in ps:
+                  line=''
+                  for w in p.split():
+                      c=(line+' '+w).strip()
+                      if d.textlength(c,font=f)>790: lines.append(line);line=w
+                      else: line=c
+                  lines.extend([line,''])
+              lines.pop();y=int(h*.45)-(len(lines)-1)*35
+              for line in lines:
+                  if line:d.text((540,y),line,font=f,fill=fg,anchor='mm')
+                  y+=70
+              d.text((540,int(h*.79)),'Prophetic Record',font=sig,fill=fg,anchor='mm');im.save(path)
+          def video(ps,bg,name,k):
+              frame(ps,1920,bg,'frame.png')
+              sr=44100;dur=18;audio=np.zeros(sr*dur)
+              for i in range(24):
+                  start=i*.7;n=[48,55,60,64,67,62,65,69,53,60,64,67][(i+k)%12];j=int(start*sr)
+                  tt=np.arange(min(3*sr,len(audio)-j))/sr;hz=440*2**((n-69)/12)
+                  audio[j:j+len(tt)]+=.11*(1-np.exp(-tt*35))*np.exp(-tt*1.5)*(np.sin(2*np.pi*hz*tt)+.2*np.sin(4*np.pi*hz*tt))
+              audio*=np.minimum(1,np.arange(len(audio))/sr/.3)*np.minimum(1,np.arange(len(audio))[::-1]/sr/1.2)
+              assert np.max(np.abs(audio))>.01
+              with wave.open('music.wav','wb') as w:
+                  w.setnchannels(1);w.setsampwidth(2);w.setframerate(sr);w.writeframes((np.clip(audio,-1,1)*32767).astype('<i2').tobytes())
+              subprocess.run(['ffmpeg','-loglevel','error','-y','-loop','1','-i','frame.png','-i','music.wav','-t',str(dur),'-r','30','-c:v','libx264','-preset','ultrafast','-threads','2','-pix_fmt','yuv420p','-c:a','aac','-b:a','128k','-movflags','+faststart',name+'.mp4'],check=True)
+              assert 'aac' in subprocess.check_output(['ffprobe','-v','error','-select_streams','a','-show_entries','stream=codec_name','-of','csv=p=0',name+'.mp4']).decode()
+          for i,ps in enumerate(data['m']):
+              bg='#101b30' if i in [2,5] else 'black'
+              video(ps,bg,f'm{i}',i)
+              for platform,h,slots in [('ig',1350,[0,2,4,6]),('tt',1920,[1,3,5])]:
+                  if i in slots:
+                      for j,p in enumerate(ps):frame([p],h,bg,f'{platform}{i}-{j}.jpg')
+          for i,ps in enumerate(data['t']):
+              if i in [0,3,6]:video(ps,'black',f't{i}',i+4)
+              if i in [1,4,5]:
+                  for j,p in enumerate(ps):frame([p],1350,'black',f'th{i}-{j}.jpg')
+          for i in [2,5]:frame([data['x'][i]],1350,'white',f'x{i}.jpg')
+          PY
+      - run: gh release create daily-dec9-recovery *.mp4 *.jpg --title "December 9 recovery batch"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
