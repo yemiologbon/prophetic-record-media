@@ -1,0 +1,56 @@
+name: Morning recovery
+on:
+  push:
+    paths: ['.github/workflows/dec10-first-three.yml']
+permissions:
+  contents: write
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - run: sudo apt-get update && sudo apt-get install -y fonts-lato python3-pil python3-numpy ffmpeg
+      - run: |
+          /usr/bin/python3 - <<'PY'
+          from PIL import Image,ImageDraw,ImageFont
+          import numpy as np,wave,subprocess
+          m=[["Good morning, dear friends! I pray that the Lord surprises you with something beautiful today.","I pray that your conversations are pleasant and your efforts bring you a sense of fulfilment."],["A handwritten note from someone we love can become a treasured possession.","How wonderful it is that a few sincere words can remind another person of their value. Thank God for the opportunity to encourage someone today."],["Think of the joy of finally learning to do something that once seemed difficult.","I pray that the Lord gives you patience with yourself and the delight of discovering how much you are capable of learning."]]
+          t=[["I pray that today brings you opportunities to use your gifts in ways that bring you genuine joy."],["A shared meal can become a beautiful memory.","Thank God for the people whose company makes ordinary moments special."]]
+          f=ImageFont.truetype('/usr/share/fonts/truetype/lato/Lato-Light.ttf',52);s=ImageFont.truetype('/usr/share/fonts/truetype/lato/Lato-LightItalic.ttf',26)
+          def frame(ps,h,bg,path):
+              im=Image.new('RGB',(1080,h),bg);d=ImageDraw.Draw(im);lines=[]
+              for p in ps:
+                  line=''
+                  for w in p.split():
+                      c=(line+' '+w).strip()
+                      if d.textlength(c,font=f)>790:lines.append(line);line=w
+                      else:line=c
+                  lines.extend([line,''])
+              lines.pop();y=int(h*.45)-(len(lines)-1)*35
+              for line in lines:
+                  if line:d.text((540,y),line,font=f,fill='white',anchor='mm')
+                  y+=70
+              d.text((540,int(h*.79)),'Prophetic Record',font=s,fill='white',anchor='mm');im.save(path)
+          def video(ps,bg,name,k):
+              frame(ps,1920,bg,'frame.png');sr=44100;dur=20;a=np.zeros(sr*dur)
+              for i in range(25):
+                  j=int(i*.75*sr);n=[48,55,60,64,67,62,65,69,53,60,64,67][(i+k)%12];tt=np.arange(min(3*sr,len(a)-j))/sr;hz=440*2**((n-69)/12)
+                  a[j:j+len(tt)]+=.11*(1-np.exp(-tt*35))*np.exp(-tt*1.5)*(np.sin(2*np.pi*hz*tt)+.2*np.sin(4*np.pi*hz*tt))
+              a*=np.minimum(1,np.arange(len(a))/sr/.3)*np.minimum(1,np.arange(len(a))[::-1]/sr/1.2)
+              assert np.max(np.abs(a))>.01
+              with wave.open('music.wav','wb') as w:
+                  w.setnchannels(1);w.setsampwidth(2);w.setframerate(sr);w.writeframes((np.clip(a,-1,1)*32767).astype('<i2').tobytes())
+              subprocess.run(['ffmpeg','-loglevel','error','-y','-loop','1','-i','frame.png','-i','music.wav','-t','20','-r','30','-c:v','libx264','-preset','ultrafast','-threads','2','-pix_fmt','yuv420p','-c:a','aac','-movflags','+faststart',name+'.mp4'],check=True)
+              assert 'aac' in subprocess.check_output(['ffprobe','-v','error','-select_streams','a','-show_entries','stream=codec_name','-of','csv=p=0',name+'.mp4']).decode()
+          for i,ps in enumerate(m):
+              bg=['black','#101b30','#123528'][i];video(ps,bg,f'm{i}',i)
+              if i in [0,2]:
+                  for j,p in enumerate(ps):frame([p],1350,bg,f'ig{i}-{j}.jpg')
+              if i==1:
+                  for j,p in enumerate(ps):frame([p],1920,bg,f'tt{i}-{j}.jpg')
+          video(t[0],'black','t0',4)
+          for j,p in enumerate(t[1]):frame([p],1350,'#421827',f'th1-{j}.jpg')
+          PY
+      - run: gh release create dec10-first-three *.mp4 *.jpg --title "December 10 morning recovery"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
