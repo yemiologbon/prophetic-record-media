@@ -1,0 +1,65 @@
+name: December 10 batch
+on:
+  push:
+    paths: ['.github/workflows/dec10-batch-final.yml']
+permissions:
+  contents: write
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - run: sudo apt-get update && sudo apt-get install -y fonts-lato python3-pil python3-numpy ffmpeg
+      - run: |
+          /usr/bin/python3 - <<'PY'
+          import json,numpy as np,wave,subprocess
+          from PIL import Image,ImageDraw,ImageFont
+          data=json.loads(r'''{"m":[["Good morning, dear friends! I pray that today brings you a pleasant surprise and that the Lord gives you strength for everything on your agenda."],["A handwritten note from someone we love can become a treasured possession.","How wonderful it is that a few sincere words can remind another person of their value. Thank God for the opportunity to encourage someone today."],["Think of the joy of finally learning to do something that once seemed difficult.","I pray that the Lord gives you patience with yourself and the delight of discovering how much you are capable of learning."],["When Jesus visited Martha and Mary, Mary sat at His feet and listened to Him. (Luke 10:38-42)","A quiet moment with Jesus is a precious part of a busy day."],["Preparing a meal for someone is a beautiful expression of affection. I pray that the Lord blesses the hands of everyone preparing food for their loved ones this season."],["There is a special joy in hearing good news from a friend you have not spoken to in a long time. I pray that your friendships bring you many reasons to celebrate this December."],["Father, thank You for the help we received today, including the kindness we did not expect. Grant us restful sleep and renewed strength for tomorrow. In Jesus' name, amen."]],"t":[["I pray that today brings you opportunities to use your gifts in ways that bring you genuine joy."],["A shared meal can become a beautiful memory.","Thank God for the people whose company makes ordinary moments special."],[],["The Lord knows the details of your life. You can speak to Him about the things that are important to you, however ordinary they seem."],["A sincere apology can bring warmth back into a friendship.","I pray that the Lord gives us wisdom and humility in our relationships."],["The joy of giving is one of the beautiful things about this season.","A thoughtful gesture can mean so much to someone."],["Father, thank You for the people who encouraged us today. Bless them with peace and strength tonight. In Jesus' name, amen."]]}''')
+          f=ImageFont.truetype('/usr/share/fonts/truetype/lato/Lato-Light.ttf',52)
+          sig=ImageFont.truetype('/usr/share/fonts/truetype/lato/Lato-LightItalic.ttf',26)
+          colors=['black','#101b30','black','#123528','black','#421827','black']
+          def frame(ps,h,bg,path):
+              im=Image.new('RGB',(1080,h),bg);d=ImageDraw.Draw(im);lines=[]
+              fg='black' if bg=='white' else 'white'
+              for p in ps:
+                  line=''
+                  for w in p.split():
+                      c=(line+' '+w).strip()
+                      if d.textlength(c,font=f)>790:lines.append(line);line=w
+                      else:line=c
+                  lines.extend([line,''])
+              lines.pop();y=int(h*.45)-(len(lines)-1)*35
+              for line in lines:
+                  if line:d.text((540,y),line,font=f,fill=fg,anchor='mm')
+                  y+=70
+              d.text((540,int(h*.79)),'Prophetic Record',font=sig,fill=fg,anchor='mm');im.save(path)
+          def video(ps,bg,name,k):
+              frame(ps,1920,bg,'frame.png');sr=44100;dur=20;audio=np.zeros(sr*dur)
+              for i in range(25):
+                  j=int(i*.75*sr);n=[48,55,60,64,67,62,65,69,53,60,64,67][(i+k)%12];tt=np.arange(min(3*sr,len(audio)-j))/sr;hz=440*2**((n-69)/12)
+                  audio[j:j+len(tt)]+=.11*(1-np.exp(-tt*35))*np.exp(-tt*1.5)*(np.sin(2*np.pi*hz*tt)+.2*np.sin(4*np.pi*hz*tt))
+              audio*=np.minimum(1,np.arange(len(audio))/sr/.3)*np.minimum(1,np.arange(len(audio))[::-1]/sr/1.2)
+              assert np.max(np.abs(audio))>.01
+              with wave.open('music.wav','wb') as w:
+                  w.setnchannels(1);w.setsampwidth(2);w.setframerate(sr);w.writeframes((np.clip(audio,-1,1)*32767).astype('<i2').tobytes())
+              subprocess.run(['ffmpeg','-loglevel','error','-y','-loop','1','-i','frame.png','-i','music.wav','-t',str(dur),'-r','30','-c:v','libx264','-preset','ultrafast','-threads','2','-pix_fmt','yuv420p','-c:a','aac','-movflags','+faststart',name+'.mp4'],check=True)
+              assert 'aac' in subprocess.check_output(['ffprobe','-v','error','-select_streams','a','-show_entries','stream=codec_name','-of','csv=p=0',name+'.mp4']).decode()
+          def carousel(ps,h,bg,name):
+              if len(ps)==1:
+                  s=ps[0];i=s.find('. ')+1
+                  if i>0 and i<len(s)-2:ps=[s[:i],s[i+1:]]
+                  else:
+                      w=s.split();k=len(w)//2;ps=[' '.join(w[:k]),' '.join(w[k:])]
+              for j,p in enumerate(ps):frame([p],h,bg,f'{name}-{j}.jpg')
+          for i,ps in enumerate(data['m']):
+              bg=colors[i];video(ps,bg,f'm{i}',i)
+              if i in [0,2,4,6]:carousel(ps,1350,bg,f'ig{i}')
+              if i in [1,3,5]:carousel(ps,1920,bg,f'tt{i}')
+          for i,ps in enumerate(data['t']):
+              if i in [0,3,6]:video(ps,colors[i],f't{i}',i+4)
+              if i in [1,4,5]:carousel(ps,1350,colors[i],f'th{i}')
+          frame(["Thank God for the people who make you feel welcome. Their kindness is a precious gift."],1350,'white','x5.jpg')
+          PY
+      - run: gh release create dec10-batch-final *.mp4 *.jpg --title "December 10 publishing batch"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
