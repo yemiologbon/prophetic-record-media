@@ -1,0 +1,63 @@
+name: December 10 recovery
+on:
+  push:
+    paths: ['.github/workflows/daily-dec10-recovery.yml']
+permissions:
+  contents: write
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - run: sudo apt-get update && sudo apt-get install -y fonts-lato python3-pil python3-numpy ffmpeg
+      - run: |
+          /usr/bin/python3 - <<'PY'
+          import json, numpy as np, wave, subprocess
+          from PIL import Image, ImageDraw, ImageFont
+          data=json.loads(r'''{"m":[[""],[""],["Good morning! As Christmas draws closer, I pray that your home becomes a place of joy and warmth.","For those travelling to see family, I pray for safe journeys. For those spending the season far from loved ones, I pray that the Lord surrounds you with thoughtful people and beautiful moments of fellowship."],["There is something lovely about watching a person discover a skill they never thought they could learn. The first attempts can be awkward, but little victories soon become reasons to celebrate.","Be patient with yourself as you learn. Thank the Lord for the opportunity to grow, and enjoy the progress you make along the way."],["When the friends of the paralysed man found the house crowded, they made an opening in the roof to bring him to Jesus. Mark 2:1-12 tells a beautiful story of friendship and faith.","What a blessing it is to have people who remember us in prayer and make an effort to help us. Thank God for such friends, and look for ways to be one."],["A warm meal prepared for someone who has had a long day can be a beautiful expression of love. So can a phone call to an elderly relative or a little help with the shopping.","There are many ways to serve Jesus through the ordinary responsibilities of life. Enjoy the opportunities you have to show kindness today."],["Before you settle down for the night, think about something that brought you joy today. It could be a conversation, a task you finally completed or a quiet moment with the Lord.","Father, thank You for the good things we experienced today. Grant us restful sleep and fresh strength for tomorrow."]],"t":[[""],[""],[""],["Some of the most precious conversations with the Lord happen while we are doing ordinary things. You can talk to Jesus while folding laundry or waiting for the kettle to boil.","Enjoy His companionship throughout your day."],["The Christmas season offers a lovely opportunity to reconnect with people we have not spoken to in a while.","A thoughtful message can remind someone that they are remembered and loved. Ask the Lord to bring someone to mind today."],["When Abigail met David in 1 Samuel 25, her wise words helped prevent a terrible conflict.","There is great value in knowing when to speak and how to speak with grace. I pray that the Lord gives you wisdom in your conversations."],["Father, thank You for the people who helped us today, including those whose efforts we never saw.","Bless their homes, strengthen their hearts and give them reasons to rejoice this season."]],"x":["","","A child learning to tie a shoelace deserves encouragement just as much as an adult learning a new skill. Thank God for the patience of those who teach us.","A familiar hymn can bring back beautiful memories. Take a moment today to sing something that reminds you of the faithfulness of Jesus.","I pray that your preparations for Christmas go smoothly and that your home is filled with peace, laughter and genuine affection.","The gifts God has given you can make life easier for someone else. A little practical help offered with love is a wonderful thing.","As the day ends, thank the Lord for the strength He gave you to attend to your responsibilities. Rest well tonight."]}''')
+          f=ImageFont.truetype('/usr/share/fonts/truetype/lato/Lato-Light.ttf',52)
+          sig=ImageFont.truetype('/usr/share/fonts/truetype/lato/Lato-LightItalic.ttf',26)
+          def frame(ps,h,bg,path):
+              im=Image.new('RGB',(1080,h),bg);d=ImageDraw.Draw(im);lines=[]
+              fg='black' if bg=='white' else 'white'
+              for p in ps:
+                  line=''
+                  for w in p.split():
+                      c=(line+' '+w).strip()
+                      if d.textlength(c,font=f)>790: lines.append(line);line=w
+                      else: line=c
+                  lines.extend([line,''])
+              lines.pop();y=int(h*.45)-(len(lines)-1)*35
+              for line in lines:
+                  if line:d.text((540,y),line,font=f,fill=fg,anchor='mm')
+                  y+=70
+              d.text((540,int(h*.79)),'Prophetic Record',font=sig,fill=fg,anchor='mm');im.save(path)
+          def video(ps,bg,name,k):
+              frame(ps,1920,bg,'frame.png')
+              sr=44100;dur=max(20,int(sum(len(p.split()) for p in ps)/2.5)+3);audio=np.zeros(sr*dur)
+              for i in range(int(dur/.7)):
+                  start=i*.7;n=[48,55,60,64,67,62,65,69,53,60,64,67][(i+k)%12];j=int(start*sr)
+                  tt=np.arange(min(3*sr,len(audio)-j))/sr;hz=440*2**((n-69)/12)
+                  audio[j:j+len(tt)]+=.11*(1-np.exp(-tt*35))*np.exp(-tt*1.5)*(np.sin(2*np.pi*hz*tt)+.2*np.sin(4*np.pi*hz*tt))
+              audio*=np.minimum(1,np.arange(len(audio))/sr/.3)*np.minimum(1,np.arange(len(audio))[::-1]/sr/1.2)
+              assert np.max(np.abs(audio))>.01
+              with wave.open('music.wav','wb') as w:
+                  w.setnchannels(1);w.setsampwidth(2);w.setframerate(sr);w.writeframes((np.clip(audio,-1,1)*32767).astype('<i2').tobytes())
+              subprocess.run(['ffmpeg','-loglevel','error','-y','-loop','1','-i','frame.png','-i','music.wav','-t',str(dur),'-r','30','-c:v','libx264','-preset','ultrafast','-threads','2','-pix_fmt','yuv420p','-c:a','aac','-b:a','128k','-movflags','+faststart',name+'.mp4'],check=True)
+              assert 'aac' in subprocess.check_output(['ffprobe','-v','error','-select_streams','a','-show_entries','stream=codec_name','-of','csv=p=0',name+'.mp4']).decode()
+          for i,ps in enumerate(data['m']):
+              if i<2:continue
+              bg={2:'black',3:'#101b30',4:'black',5:'#183329',6:'#301520'}[i]
+              video(ps,bg,f'm{i}',i)
+              for platform,h,slots in [('ig',1350,[0,2,4,6]),('tt',1920,[1,3,5])]:
+                  if i in slots:
+                      for j,p in enumerate(ps):frame([p],h,bg,f'{platform}{i}-{j}.jpg')
+          for i,ps in enumerate(data['t']):
+              if i in [3,6]:video(ps,'black' if i==3 else '#252525',f't{i}',i+4)
+              if i in [4,5]:
+                  for j,p in enumerate(ps):frame([p],1350,'black' if i==4 else '#301520',f'th{i}-{j}.jpg')
+          for i in [2,5]:frame([data['x'][i]],1350,'white',f'x{i}.jpg')
+          PY
+      - run: gh release create daily-dec10-recovery *.mp4 *.jpg --title "December 10 recovery batch"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
