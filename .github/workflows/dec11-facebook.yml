@@ -1,0 +1,49 @@
+name: December 11 Facebook
+on:
+  push:
+    paths: ['.github/workflows/dec11-facebook.yml']
+permissions:
+  contents: write
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - run: sudo apt-get update && sudo apt-get install -y fonts-lato python3-pil python3-numpy ffmpeg
+      - run: |
+          /usr/bin/python3 - <<'PY'
+          import json,numpy as np,wave,subprocess
+          from PIL import Image,ImageDraw,ImageFont
+          data=json.loads(r'''["Good morning, dear friends! As you go about your Friday, I pray that the Lord gives you a peaceful heart and pleasant encounters. There is so much to be thankful for, even in the ordinary moments of a busy day.","A thoughtful gift does not have to be expensive.\n\nA favourite meal, a phone call or a few words of encouragement can remind someone how dearly they are loved. Ask the Lord to show you a beautiful way to bless someone this Christmas.","One of the beautiful things about learning is the joy of discovering something you did not know yesterday. Thank God for the teachers, friends and family members who patiently share what they know.","When Philip met the Ethiopian official, he helped him understand the Scripture he was reading. (Acts 8:26-39)\n\nThere is a beautiful purpose in sharing what the Lord has helped you understand.","I pray for everyone travelling to spend time with loved ones this season. God grant you safe journeys, joyful reunions and beautiful memories together.","A home filled with laughter is a wonderful blessing. Take time to enjoy the company of the people around you, and thank Jesus for the gift of fellowship.","Father, thank You for Friday and for the opportunities we had to do good today. Bless our homes with peace and grant us refreshing sleep. In Jesus' name, amen."]''')
+          f=ImageFont.truetype('/usr/share/fonts/truetype/lato/Lato-Light.ttf',52)
+          sig=ImageFont.truetype('/usr/share/fonts/truetype/lato/Lato-LightItalic.ttf',26)
+          for i,p in enumerate(data):
+              im=Image.new('RGB',(1080,1920),['black','#101b30','black','#123528','black','#421827','black'][i]);d=ImageDraw.Draw(im);lines=[]
+              for para in p.split('\n\n'):
+                  line=''
+                  for w in para.split():
+                      c=(line+' '+w).strip()
+                      if d.textlength(c,font=f)>790:lines.append(line);line=w
+                      else:line=c
+                  lines.extend([line,''])
+              lines.pop();y=864-(len(lines)-1)*35
+              for line in lines:
+                  if line:d.text((540,y),line,font=f,fill='white',anchor='mm')
+                  y+=70
+              d.text((540,1517),'Prophetic Record',font=sig,fill='white',anchor='mm')
+              im.save(f'fb{i}.jpg',quality=95)
+              if i not in [0,5]:continue
+              sr=44100;dur=24;a=np.zeros(sr*dur)
+              for j in range(28):
+                  start=int(j*.8*sr);tt=np.arange(min(3*sr,len(a)-start))/sr;n=[48,55,60,64,67,62,65,69][(j+i)%8];hz=440*2**((n-69)/12)
+                  a[start:start+len(tt)]+=.12*(1-np.exp(-tt*35))*np.exp(-tt*1.5)*np.sin(2*np.pi*hz*tt)
+              a*=np.minimum(1,np.arange(len(a))/sr/.3)*np.minimum(1,np.arange(len(a))[::-1]/sr/1.2)
+              assert np.max(np.abs(a))>.01
+              with wave.open('music.wav','wb') as w:
+                  w.setnchannels(1);w.setsampwidth(2);w.setframerate(sr);w.writeframes((np.clip(a,-1,1)*32767).astype('<i2').tobytes())
+              subprocess.run(['ffmpeg','-loglevel','error','-y','-loop','1','-i',f'fb{i}.jpg','-i','music.wav','-t',str(dur),'-r','30','-c:v','libx264','-preset','ultrafast','-threads','2','-pix_fmt','yuv420p','-c:a','aac','-movflags','+faststart',f'fb{i}.mp4'],check=True)
+              assert 'aac' in subprocess.check_output(['ffprobe','-v','error','-select_streams','a','-show_entries','stream=codec_name','-of','csv=p=0',f'fb{i}.mp4']).decode()
+          PY
+      - run: gh release create dec11-facebook *.jpg *.mp4 --title "December 11 Facebook"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
