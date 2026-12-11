@@ -1,0 +1,63 @@
+name: December 12 advance queue
+on:
+  push:
+    paths: ['.github/workflows/daily-dec12-ahead.yml']
+permissions:
+  contents: write
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - run: sudo apt-get update && sudo apt-get install -y fonts-lato python3-pil python3-numpy ffmpeg
+      - run: |
+          /usr/bin/python3 - <<'PY'
+          import json, numpy as np, wave, subprocess
+          from PIL import Image, ImageDraw, ImageFont
+          data=json.loads(r'''{"m":[["Good morning. I pray the Lord gives you fresh strength for this Saturday, especially for the things that still need your attention after a long week.","Before you get started, give yourself a moment to thank Him for bringing you this far. The list can wait while you do that."],["A child shows you something they made with their own hands, and the way you look at it matters to them. They want you to see what they tried to do.","Ask the Lord to make you generous with that kind of attention. What seems small to you might be the piece of work someone is proudest of today."],["After the shepherds visited, Mary treasured what had happened and thought about it in her heart. Luke 2:19 gives us a quiet moment in the middle of the Christmas story.","You can keep a good thing close before telling everybody about it. Thank Jesus for what it means to you and give yourself time to take it in."],["When there is one chair too few at the table, you find another chair. That can be the whole sermon for the day.","Lord Jesus, give us the kind of love that notices who needs a seat and gladly makes room."],["If someone made a promise to you and kept it this week, that was a gift. It might have been as ordinary as showing up when they said they would.","Thank God for people whose word you can count on. Ask Him to help you be that kind of person in somebody else's life."],["You can call a friend just to hear how they're doing. There doesn't have to be a holiday, an announcement or anything that needs fixing.","Thank the Lord for the people you can talk to about ordinary things. A friendship can be tended in a ten-minute conversation."],["Before the lights go out tonight, think of one thing you can leave with Jesus instead of turning it over in your mind again.","Lord, give us the peace to rest while You tend to what we cannot finish today. Thank You for staying with us through the night."]],"t":[["A slow Saturday breakfast with someone you love is worth enjoying. There is something good about being able to finish a sentence between bites.","Father, thank You for ordinary time together. Help us be present enough to notice the gift of it."],["One thing you can do when you get good news is thank the person who was kind to you before it came.","Their kindness mattered on days when there was nothing to celebrate yet. Thank God for the people who stayed close through those days."],[""],["A neighbour takes in your parcel or brings your bin up the drive. Small acts can tell you a surprising amount about a community.","Lord, help us notice what would make life easier for somebody near us and do it with a glad heart."],["You can make good use of what you have learned without correcting everybody. Wait until there is room for your words.","Ask Jesus for the wisdom to tell when a person wants advice and when they need a friend."],["It can be a kindness to explain a thing twice. The person who asks again could be trying hard to get it right.","Give them the patience you would want for yourself. Ask the Lord to help you make learning a little easier for someone today."],["There is time to be with the Lord after a good day too. You can tell Him what delighted you and thank Him for it.","Prayer can be as simple as talking to Jesus about something you enjoyed today."]],"x":["Lord Jesus, help us give this Saturday our full attention. Thank You for the people we get to love today.","There’s a special kind of kindness in the person who remembers how you take your tea. Thank God for the people who pay attention.","You can bless someone by making a useful introduction. Ask the Lord to help you notice who could help each other.","Disagreement need not cost you warmth. Ask Jesus to help you speak plainly and still leave someone glad to talk to you again.","Thank God for a place where you can ask questions without being rushed. Try giving somebody else that same room today.","A meal tastes better when you have time to sit down and enjoy it. Thank the Lord for the food and give yourself a few unhurried minutes.","Lord, thank You for the small joys that might have passed unnoticed today. Give us peaceful rest tonight."]}''')
+          f=ImageFont.truetype('/usr/share/fonts/truetype/lato/Lato-Light.ttf',52)
+          sig=ImageFont.truetype('/usr/share/fonts/truetype/lato/Lato-LightItalic.ttf',26)
+          def frame(ps,h,bg,path):
+              im=Image.new('RGB',(1080,h),bg);d=ImageDraw.Draw(im);lines=[]
+              fg='black' if bg=='white' else 'white'
+              for p in ps:
+                  line=''
+                  for w in p.split():
+                      c=(line+' '+w).strip()
+                      if d.textlength(c,font=f)>790: lines.append(line);line=w
+                      else: line=c
+                  lines.extend([line,''])
+              lines.pop();y=int(h*.45)-(len(lines)-1)*35
+              for line in lines:
+                  if line:d.text((540,y),line,font=f,fill=fg,anchor='mm')
+                  y+=70
+              d.text((540,int(h*.79)),'Prophetic Record',font=sig,fill=fg,anchor='mm');im.save(path)
+          def video(ps,bg,name,k):
+              frame(ps,1920,bg,'frame.png')
+              sr=44100;dur=20;audio=np.zeros(sr*dur)
+              for i in range(27):
+                  start=i*.7;n=[48,55,60,64,67,62,65,69,53,60,64,67][(i+k)%12];j=int(start*sr)
+                  tt=np.arange(min(3*sr,len(audio)-j))/sr;hz=440*2**((n-69)/12)
+                  audio[j:j+len(tt)]+=.11*(1-np.exp(-tt*35))*np.exp(-tt*1.5)*(np.sin(2*np.pi*hz*tt)+.2*np.sin(4*np.pi*hz*tt))
+              audio*=np.minimum(1,np.arange(len(audio))/sr/.3)*np.minimum(1,np.arange(len(audio))[::-1]/sr/1.2)
+              assert np.max(np.abs(audio))>.01
+              with wave.open('music.wav','wb') as w:
+                  w.setnchannels(1);w.setsampwidth(2);w.setframerate(sr);w.writeframes((np.clip(audio,-1,1)*32767).astype('<i2').tobytes())
+              subprocess.run(['ffmpeg','-loglevel','error','-y','-loop','1','-i','frame.png','-i','music.wav','-t',str(dur),'-r','30','-c:v','libx264','-preset','ultrafast','-threads','2','-pix_fmt','yuv420p','-c:a','aac','-b:a','128k','-movflags','+faststart',name+'.mp4'],check=True)
+              assert 'aac' in subprocess.check_output(['ffprobe','-v','error','-select_streams','a','-show_entries','stream=codec_name','-of','csv=p=0',name+'.mp4']).decode()
+          for i,ps in enumerate(data['m']):
+              bg=['black','#101b30','black','#192b23','black','#341c28','#222222'][i]
+              video(ps,bg,f'm{i}',i)
+              if i not in [0,5]: frame(ps,1920,bg,f'fb{i}.jpg')
+              for platform,h,slots in [('ig',1350,[0,2,4,6]),('tt',1920,[1,3,5])]:
+                  if i in slots:
+                      for j,p in enumerate(ps):frame([p],h,bg,f'{platform}{i}-{j}.jpg')
+          for i,ps in enumerate(data['t']):
+              if i in [0,3,6]:video(ps,('black' if i==0 else '#192b23' if i==3 else '#222222'),f't{i}',i+4)
+              if i in [1,4,5]:
+                  for j,p in enumerate(ps):frame([p],1350,('black' if i in [1,4] else '#341c28'),f'th{i}-{j}.jpg')
+          for i in [2,5]:frame([data['x'][i]],1350,'white',f'x{i}.jpg')
+          PY
+      - run: gh release create daily-dec12-ahead *.mp4 *.jpg --title "December 12 advance queue batch"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
