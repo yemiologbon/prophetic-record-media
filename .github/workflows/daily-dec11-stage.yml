@@ -1,0 +1,63 @@
+name: December 11 staging
+on:
+  push:
+    paths: ['.github/workflows/daily-dec11-stage.yml']
+permissions:
+  contents: write
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - run: sudo apt-get update && sudo apt-get install -y fonts-lato python3-pil python3-numpy ffmpeg
+      - run: |
+          /usr/bin/python3 - <<'PY'
+          import json, numpy as np, wave, subprocess
+          from PIL import Image, ImageDraw, ImageFont
+          data=json.loads(r'''{"m":[["Good morning. Before the day asks you for anything, take a breath and remember that Jesus is already with you. There is no part of this Friday you have to face without Him.","I pray that you find a quiet moment with the Lord today and that His peace stays with you when the day gets busy."],["Some of the kindest words you can say this December are, ‘There's no rush. I'm listening.’ A person can have good news and still need space to tell you the hard part.","Ask Jesus to help you listen long enough to hear both. You might be giving someone the first unhurried conversation they've had all week."],["All the way to Bethlehem, Mary had to travel with what God had entrusted to her. The journey was part of the Christmas story too.","If today is mostly travel, errands or preparation, you can talk to the Lord in the middle of it. The time between where you started and where you're going matters to Him."],["Someone taught you something useful that you now do without thinking about it. Maybe they showed you how to cook a meal, fill out a form or fix something around the house.","Thank God for that person today. And if you get the chance to teach someone else, give them the patience you were glad to have."],["There is a quiet joy in inviting someone to sit with you before everything is put away. The dishes can wait a few minutes.","Lord Jesus, help us make room for the people You have placed in our lives. Give us the freedom to enjoy them while life is still a little untidy."],["Lydia heard the good news about Jesus and opened her home to the people who brought it. Her faith changed the way she used what was already hers.","The Lord can make something you already have useful to somebody else. A table, an hour or a skill you've practised for years can become an answer to prayer."],["Before you go to bed, remember one good thing from today that you nearly missed. It could be as small as getting home safely or hearing someone laugh who had been worried.","Take that moment back to God in thanks. He cares about the small details, and you can talk to Him about them."]],"t":[["Friday morning is a good time to thank the Lord for something you can finally do that used to feel hard.","The progress that looks ordinary to other people is still worth giving thanks for."],["When someone tells you what they're looking forward to, remember it. Ask them about it later.","That small act of attention is one way to love your neighbour. Jesus takes ordinary kindness seriously."],[""],["You can be glad to see somebody and say so. A sincere greeting can change how a person feels about walking into a room.","Lord, give us eyes for the people who are easy to pass by and warmth in the way we welcome them."],["Two people can remember the same Christmas differently. One misses a person. The other misses a place.","You can make room at the table for both stories. Ask the Lord for tenderness as you listen."],["A friend who tells you the truth kindly is a gift. Thank God for the people you can learn from without feeling small.","And when it's your turn to speak, ask Jesus for the grace to be that kind of friend."],["You don't have to finish thinking about tomorrow before you speak to the Lord tonight.","Bring Him the one thing that keeps coming back to mind. You can be honest with Him without finding the perfect words first."]],"x":["Thank the Lord for one person who made this week easier. If their kindness came in a small moment, that moment still counts.","Jesus knew how to give one person His attention in the middle of a crowd. Ask Him to teach you that kind of care today.","Good work deserves an honest thank-you. Tell someone what they did well, while the detail is still fresh in your mind.","If the house is noisy and the day is full, your prayer can be one honest sentence. The Lord hears you there too.","Part of loving people well is giving them time to finish what they're saying. Lord, help us slow down enough to hear.","Someone you enjoy spending time with might be glad to hear it from you. Thank God for good company, then tell the person what it means to you.","Lord Jesus, quiet the things our minds keep returning to tonight. Thank You for being with us through this day."]}''')
+          f=ImageFont.truetype('/usr/share/fonts/truetype/lato/Lato-Light.ttf',52)
+          sig=ImageFont.truetype('/usr/share/fonts/truetype/lato/Lato-LightItalic.ttf',26)
+          def frame(ps,h,bg,path):
+              im=Image.new('RGB',(1080,h),bg);d=ImageDraw.Draw(im);lines=[]
+              fg='black' if bg=='white' else 'white'
+              for p in ps:
+                  line=''
+                  for w in p.split():
+                      c=(line+' '+w).strip()
+                      if d.textlength(c,font=f)>790: lines.append(line);line=w
+                      else: line=c
+                  lines.extend([line,''])
+              lines.pop();y=int(h*.45)-(len(lines)-1)*35
+              for line in lines:
+                  if line:d.text((540,y),line,font=f,fill=fg,anchor='mm')
+                  y+=70
+              d.text((540,int(h*.79)),'Prophetic Record',font=sig,fill=fg,anchor='mm');im.save(path)
+          def video(ps,bg,name,k):
+              frame(ps,1920,bg,'frame.png')
+              sr=44100;dur=18;audio=np.zeros(sr*dur)
+              for i in range(24):
+                  start=i*.7;n=[48,55,60,64,67,62,65,69,53,60,64,67][(i+k)%12];j=int(start*sr)
+                  tt=np.arange(min(3*sr,len(audio)-j))/sr;hz=440*2**((n-69)/12)
+                  audio[j:j+len(tt)]+=.11*(1-np.exp(-tt*35))*np.exp(-tt*1.5)*(np.sin(2*np.pi*hz*tt)+.2*np.sin(4*np.pi*hz*tt))
+              audio*=np.minimum(1,np.arange(len(audio))/sr/.3)*np.minimum(1,np.arange(len(audio))[::-1]/sr/1.2)
+              assert np.max(np.abs(audio))>.01
+              with wave.open('music.wav','wb') as w:
+                  w.setnchannels(1);w.setsampwidth(2);w.setframerate(sr);w.writeframes((np.clip(audio,-1,1)*32767).astype('<i2').tobytes())
+              subprocess.run(['ffmpeg','-loglevel','error','-y','-loop','1','-i','frame.png','-i','music.wav','-t',str(dur),'-r','30','-c:v','libx264','-preset','ultrafast','-threads','2','-pix_fmt','yuv420p','-c:a','aac','-b:a','128k','-movflags','+faststart',name+'.mp4'],check=True)
+              assert 'aac' in subprocess.check_output(['ffprobe','-v','error','-select_streams','a','-show_entries','stream=codec_name','-of','csv=p=0',name+'.mp4']).decode()
+          for i,ps in enumerate(data['m']):
+              bg=['black','#101b30','black','#192b23','black','#341c28','#222222'][i]
+              video(ps,bg,f'm{i}',i)
+              if i not in [0,5]: frame(ps,1920,bg,f'fb{i}.jpg')
+              for platform,h,slots in [('ig',1350,[0,2,4,6]),('tt',1920,[1,3,5])]:
+                  if i in slots:
+                      for j,p in enumerate(ps):frame([p],h,bg,f'{platform}{i}-{j}.jpg')
+          for i,ps in enumerate(data['t']):
+              if i in [0,3,6]:video(ps,('black' if i==0 else '#192b23' if i==3 else '#222222'),f't{i}',i+4)
+              if i in [1,4,5]:
+                  for j,p in enumerate(ps):frame([p],1350,('black' if i in [1,4] else '#341c28'),f'th{i}-{j}.jpg')
+          for i in [2,5]:frame([data['x'][i]],1350,'white',f'x{i}.jpg')
+          PY
+      - run: gh release create daily-dec11-stage *.mp4 *.jpg --title "December 11 staging batch"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
