@@ -1,0 +1,63 @@
+name: December 13 advance queue
+on:
+  push:
+    paths: ['.github/workflows/daily-dec13-ahead.yml']
+permissions:
+  contents: write
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - run: sudo apt-get update && sudo apt-get install -y fonts-lato python3-pil python3-numpy ffmpeg
+      - run: |
+          /usr/bin/python3 - <<'PY'
+          import json, numpy as np, wave, subprocess
+          from PIL import Image, ImageDraw, ImageFont
+          data=json.loads(r'''{"m":[["Good morning. As you get ready for church, thank Jesus for one person who helped you keep believing when faith felt difficult. They might never know what their voice meant to you.","I pray that the Lord sends that kind of encouragement into your Sunday too, from somebody who is glad to see you and willing to sit with you."],["A person can walk into a crowded room and still have nobody to sit beside. When you notice it at church, moving your bag off the chair is a start. Asking their name gives them somewhere to begin.","Jesus noticed the people a crowd could miss. Lord, teach us to look up long enough to see them."],["When you sit down with the Christmas cards, there might be a name you haven’t written in years. A card with one honest sentence about what you remember can mean more than a perfect letter.","There’s still time this December to say thank you for something that mattered long before this year."],["Martha went out to meet Jesus after Lazarus died. In John 11 she told Him plainly how different things would have been if He had been there. Jesus stayed and spoke with her.","I love that the Lord made room for Martha’s real words. There is room for yours when you come to Him today."],["If somebody tells you what they’re praying about, remember to ask them about it another day. It means something when the difficult conversation wasn’t the last time their concern crossed your mind.","Lord, help us remember the people who trust us enough to ask for prayer. Bring their names to mind in the middle of our week."],["There’s a kindness in the person who starts clearing the table while the host is still talking. They’ve noticed someone has been on their feet for hours and deserves to finish a conversation too.","One quiet way to live out your faith today is to take care of the small job nobody has asked you to do."],["Before you reach for tomorrow’s list, thank the Lord for one detail from this Sunday you’d like to remember. Write it down while it’s still easy to picture.","Lord Jesus, quiet the worries that come with a new week. Give us rest tonight, and a steady heart for the work ahead."]],"t":[["Some Sundays you get to church early enough to listen to the musicians before anybody else arrives. Thank God for the people who come before the room is full and stay after it empties.","Their work makes room for the rest of us to turn our attention to the Lord."],["When somebody tells you the same story about their childhood every December, pay attention to the little details they keep in it.","They might be passing on something they loved. The Lord gives us good things to remember, even in a story we’ve already heard."],[""],["A sincere apology has room for the other person to finish speaking. Ask Jesus for the courage to listen without filling that silence with a defence.","The conversation can end with a better understanding of what your words cost somebody else."],["One of the things I like about the story of Ruth is that Naomi told the truth about how empty she felt when she returned. The women in Bethlehem were still there to hear it.","There’s kindness in giving somebody room to tell you what coming home actually feels like."],["If your friend is working this Sunday, ask what day feels like the weekend to them. That could be a better day to plan a visit.","Jesus, help us love people in ways that fit the lives they actually live."],["Thank You, Lord, for the people who offered us a kind word today. For anyone who came home with heavier news than they expected, I pray for a quiet night and a friend they can call.","Tomorrow can wait while you finish today."]],"x":["Thank You, Jesus, for the people who remembered us in prayer this morning. Give us the tenderness to remember somebody else before the day ends.","There’s no shame in looking up the words to a hymn you used to sing by heart. Sing the part you remember and enjoy finding the rest again.","Before a family visits for Christmas, ask which old photograph they’d like you to bring out. The stories around it might be the best part of the evening.","Lord, bless the person who picked up an extra shift so someone else could be with their family. Give them strength for the hours ahead and rest when they get home.","Think of something you learned from somebody who never called themselves a teacher. Thank God for the way they taught you by doing it alongside you.","When somebody helps you understand a passage of Scripture, thank them and read the whole chapter for yourself. There’s joy in finding how the verses fit together.","If tomorrow is an important day for someone you love, send your encouragement tonight. It can help to go to sleep knowing somebody remembered."]}''')
+          f=ImageFont.truetype('/usr/share/fonts/truetype/lato/Lato-Light.ttf',52)
+          sig=ImageFont.truetype('/usr/share/fonts/truetype/lato/Lato-LightItalic.ttf',26)
+          def frame(ps,h,bg,path):
+              im=Image.new('RGB',(1080,h),bg);d=ImageDraw.Draw(im);lines=[]
+              fg='black' if bg=='white' else 'white'
+              for p in ps:
+                  line=''
+                  for w in p.split():
+                      c=(line+' '+w).strip()
+                      if d.textlength(c,font=f)>790: lines.append(line);line=w
+                      else: line=c
+                  lines.extend([line,''])
+              lines.pop();y=int(h*.45)-(len(lines)-1)*35
+              for line in lines:
+                  if line:d.text((540,y),line,font=f,fill=fg,anchor='mm')
+                  y+=70
+              d.text((540,int(h*.79)),'Prophetic Record',font=sig,fill=fg,anchor='mm');im.save(path)
+          def video(ps,bg,name,k):
+              frame(ps,1920,bg,'frame.png')
+              sr=44100;dur=max(20,int(sum(len(p.split()) for p in ps)/2.6+3));audio=np.zeros(sr*dur)
+              for i in range(int((dur-1)/.7)):
+                  start=i*.7;n=[48,55,60,64,67,62,65,69,53,60,64,67][(i+k)%12];j=int(start*sr)
+                  tt=np.arange(min(3*sr,len(audio)-j))/sr;hz=440*2**((n-69)/12)
+                  audio[j:j+len(tt)]+=.11*(1-np.exp(-tt*35))*np.exp(-tt*1.5)*(np.sin(2*np.pi*hz*tt)+.2*np.sin(4*np.pi*hz*tt))
+              audio*=np.minimum(1,np.arange(len(audio))/sr/.3)*np.minimum(1,np.arange(len(audio))[::-1]/sr/1.2)
+              assert np.max(np.abs(audio))>.01
+              with wave.open('music.wav','wb') as w:
+                  w.setnchannels(1);w.setsampwidth(2);w.setframerate(sr);w.writeframes((np.clip(audio,-1,1)*32767).astype('<i2').tobytes())
+              subprocess.run(['ffmpeg','-loglevel','error','-y','-loop','1','-i','frame.png','-i','music.wav','-t',str(dur),'-r','30','-c:v','libx264','-preset','ultrafast','-threads','2','-pix_fmt','yuv420p','-c:a','aac','-b:a','128k','-movflags','+faststart',name+'.mp4'],check=True)
+              assert 'aac' in subprocess.check_output(['ffprobe','-v','error','-select_streams','a','-show_entries','stream=codec_name','-of','csv=p=0',name+'.mp4']).decode()
+          for i,ps in enumerate(data['m']):
+              bg=['black','#101b30','black','#192b23','black','#341c28','#222222'][i]
+              video(ps,bg,f'm{i}',i)
+              if i not in [0,5]: frame(ps,1920,bg,f'fb{i}.jpg')
+              for platform,h,slots in [('ig',1350,[0,2,4,6]),('tt',1920,[])]:
+                  if i in slots:
+                      for j,p in enumerate(ps):frame([p],h,bg,f'{platform}{i}-{j}.jpg')
+          for i,ps in enumerate(data['t']):
+              if i in [0,3,6]:video(ps,('black' if i==0 else '#192b23' if i==3 else '#222222'),f't{i}',i+4)
+              if i in [1,4,5]:
+                  for j,p in enumerate(ps):frame([p],1350,('black' if i in [1,4] else '#341c28'),f'th{i}-{j}.jpg')
+          for i in [2,5]:frame([data['x'][i]],1350,'white',f'x{i}.jpg')
+          PY
+      - run: gh release create daily-dec13-ahead *.mp4 *.jpg --title "December 13 advance queue batch"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
