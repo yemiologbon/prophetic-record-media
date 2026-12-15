@@ -1,7 +1,10 @@
 name: December 15 advance queue
 on:
+  workflow_dispatch:
   push:
+    branches: [main]
     paths: ['.github/workflows/daily-dec15-ahead.yml']
+concurrency: daily-dec15-ahead
 permissions:
   contents: write
 jobs:
